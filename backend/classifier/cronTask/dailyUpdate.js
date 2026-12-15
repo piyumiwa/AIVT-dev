@@ -2,6 +2,8 @@ require('dotenv').config();
 const { v4: uuidv4 } = require('uuid');
 const axios = require('axios');
 const pool = require('../../config/database'); 
+const Anthropic = require('@anthropic-ai/sdk');
+const anthropic = new Anthropic(); // uses ANTHROPIC_API_KEY from .env
 
 const VALID_PHASES = ['Development', 'Training', 'Deployment and Use'];
 const VALID_ATTRIBUTES = [
@@ -37,7 +39,11 @@ function isAIRelevant(description) {
     'embedding model',
     'transformer model',
     'diffusion model',
-    'self-supervised learning'
+    'self-supervised learning',
+    'agentic systems',
+    'reinforcement learning',
+    'rlhf',
+    'agentic ai'
   ];
 
   const trainingInference = [
@@ -154,7 +160,9 @@ function validateClassification(parsed) {
     effect: VALID_EFFECTS.includes(parsed.effect) ? parsed.effect : "1: Reduced functioning",
     artifact: VALID_ARTIFACTS.includes(parsed.artifact)
       ? parsed.artifact
-      : "AI Model (Standalone)"
+      : "AI Model (Standalone)",
+    attr_description: parsed.attr_description || '',
+    eff_description: parsed.eff_description || '',
   };
 }
 
@@ -192,26 +200,34 @@ async function classifyVulnerability(description) {
     CVE Description: "${description}"
     `;
 
-  try {
-    const response = await axios.post('http://localhost:11434/api/generate', {
-      model: 'mistral',
-      prompt: prompt,
-      stream: false
-    });
-    const parsed = JSON.parse(response.data.response);
-    const validated = validateClassification(parsed);
+  // try {
+  //   const response = await axios.post('http://localhost:11434/api/generate', {
+  //     model: 'mistral',
+  //     prompt: prompt,
+  //     stream: false
+  //   });
+  //   const parsed = JSON.parse(response.data.response);
+  //   const validated = validateClassification(parsed);
 
-    return validated;
+  //   return validated;
+  // } catch (err) {
+  try {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const msg = await anthropic.messages.create({
+        model: 'claude-haiku-5-5',
+        max_tokens: 2048,
+        system: 'Reply with only the JSON object. No markdown, no extra text.',
+        messages: [{ role: 'user', content: prompt }]
+      });
+      const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      const s = text.indexOf('{'), e = text.lastIndexOf('}');
+      if (s !== -1 && e > s) return validateClassification(JSON.parse(text.slice(s, e + 1)));
+      console.error(`Attempt ${attempt}: stop_reason=${msg.stop_reason}, raw=`, text.slice(0, 300));
+    }
+    throw new Error('No JSON in response');
   } catch (err) {
-    console.error('Classification error:', err?.response?.data || err.message || err);
-    return {
-      artifact: 'Unknown',
-      phase: 'Unknown',
-      attributes: [],
-      attr_description: 'Unknown',
-      effect: 'Unknown',
-      eff_description: 'Unknown'
-    };
+    console.error('Classification error:', err.message);
+    return { artifact: 'Unknown', phase: '', attributes: [], attr_description: 'Unknown', effect: 'Unknown', eff_description: 'Unknown' };
   }
 }
 
@@ -230,11 +246,11 @@ async function storeCVE({ external_id, title, description, phase, attributes, at
       RETURNING vulnid
     `, [source, external_id, title, description, cve_link, token]);
     const vulnid = vulnInsertRes.rows[0]?.vulnid;
-    // if (!vulnid) {
-    //   await client.query('ROLLBACK');
-    //   // console.log(`Skipping duplicate CVE: ${external_id}`);
-    //   return;
-    // }
+    if (!vulnid) {
+      await client.query('ROLLBACK');
+      // console.log(`Skipping duplicate CVE: ${external_id}`);
+      return;
+    }
     // Insert into Vul_phase
     const phaseRes = await client.query(`
       INSERT INTO Vul_phase (phase, phase_description, vulnid)
@@ -336,7 +352,7 @@ async function main() {
     console.log(`Classifying ${cveId}`);
     const { phase, attributes, attr_description, effect, eff_description, artifact } = await classifyVulnerability(description);
 
-    await storeCVE({
+    const ok = await storeCVE({
       external_id: cveId,
       title: cveId,
       description,

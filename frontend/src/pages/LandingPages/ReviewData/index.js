@@ -7,6 +7,9 @@ import Icon from "@mui/material/Icon";
 import Grid from "@mui/material/Grid";
 import Stack from "@mui/material/Stack";
 import DownloadIcon from "@mui/icons-material/Download";
+import IconButton from "@mui/material/IconButton";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
 import MKBox from "components/MKBox";
 import MKTypography from "components/MKTypography";
@@ -69,6 +72,32 @@ function ReviewData() {
 
     fetchComments();
   }, [id, token]);
+
+  const [entryIds, setEntryIds] = useState([]);
+
+  useEffect(() => {
+    // Use whatever endpoint your Pending page already calls for its list
+    axios
+      .get("/api/vulnerability-db/pending", { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => setEntryIds(res.data.map((v) => String(v.id))))
+      .catch((err) => console.error("Error fetching list:", err));
+  }, [token]);
+
+  const currentIndex = entryIds.indexOf(String(id));
+  const prevId = currentIndex > 0 ? entryIds[currentIndex - 1] : null;
+  const nextId =
+    currentIndex >= 0 && currentIndex < entryIds.length - 1 ? entryIds[currentIndex + 1] : null;
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = e.target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return; // don't hijack typing in comments
+      if (e.key === "ArrowLeft" && prevId) navigate(`/vulnerability-db/${prevId}/review`);
+      if (e.key === "ArrowRight" && nextId) navigate(`/vulnerability-db/${nextId}/review`);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [prevId, nextId, navigate]);
 
   const getTruncatedDescription = (description) => {
     if (description) {
@@ -529,6 +558,25 @@ function ReviewData() {
           </Grid>
         </Grid>
       </Container>
+      <MKBox display="flex" justifyContent="flex-end" alignItems="center" gap={1}>
+        {currentIndex >= 0 && (
+          <MKTypography variant="body2" color="text">
+            {currentIndex + 1} of {entryIds.length}
+          </MKTypography>
+        )}
+        <IconButton
+          disabled={!prevId}
+          onClick={() => navigate(`/vulnerability-db/${prevId}/review`)}
+        >
+          <ChevronLeftIcon />
+        </IconButton>
+        <IconButton
+          disabled={!nextId}
+          onClick={() => navigate(`/vulnerability-db/${nextId}/review`)}
+        >
+          <ChevronRightIcon />
+        </IconButton>
+      </MKBox>
       <MKBox pt={6} px={1} mt={6}>
         <DefaultFooter content={footerRoutes} />
       </MKBox>

@@ -178,7 +178,11 @@ function DefaultNavbar({ brand, routes, transparent, light, action, sticky, rela
               onChange={handleSearchChange}
               onKeyDown={handleSearchSubmit}
               sx={{
-                input: { color: "white" },
+                "& .MuiInputBase-input": {
+                  color: light ? "#fff" : "#344767",
+                  WebkitTextFillColor: light ? "#344767" : "#344767",
+                  caretColor: light ? "#fff" : "#344767",
+                },
                 "& .MuiOutlinedInput-root": {
                   "& fieldset": {
                     borderColor: "white",

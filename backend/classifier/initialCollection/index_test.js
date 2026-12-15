@@ -3,7 +3,7 @@ const { v4: uuidv4 } = require('uuid');
 const axios = require('axios');
 const pool = require('../../config/database'); 
 
-const BASE_YEAR = 2023;
+const BASE_YEAR = 2025;
 const MAX_CVE_PER_YEAR = 10000;
 const VALID_PHASES = ['Development', 'Training', 'Deployment and Use'];
 const VALID_ATTRIBUTES = [

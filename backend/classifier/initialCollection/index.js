@@ -2,6 +2,8 @@ require('dotenv').config();
 const { v4: uuidv4 } = require('uuid');
 const axios = require('axios');
 const pool = require('../../config/database'); 
+const Anthropic = require('@anthropic-ai/sdk');
+const anthropic = new Anthropic(); // uses ANTHROPIC_API_KEY from .env
 
 // const BASE_YEAR = 2026;
 // const MAX_CVE_PER_YEAR = 40000;
@@ -39,7 +41,10 @@ function isAIRelevant(description) {
     'embedding model',
     'transformer model',
     'diffusion model',
-    'self-supervised learning'
+    'agentic systems',
+    'reinforcement learning',
+    'rlhf',
+    'agentic ai'
   ];
 
   const trainingInference = [
@@ -56,7 +61,8 @@ function isAIRelevant(description) {
     'model serving',
     'model deployment',
     'online learning',
-    'continual learning'
+    'continual learning',
+    'self-supervised learning'
   ];
 
   const aiSecurityTerms = [
@@ -172,7 +178,9 @@ function validateClassification(parsed) {
     effect: VALID_EFFECTS.includes(parsed.effect) ? parsed.effect : "1: Reduced functioning",
     artifact: VALID_ARTIFACTS.includes(parsed.artifact)
       ? parsed.artifact
-      : "AI Model (Standalone)"
+      : "AI Model (Standalone)",
+    attr_description: parsed.attr_description || '',
+    eff_description: parsed.eff_description || '',
   };
 }
 
@@ -210,21 +218,33 @@ Response values should be always the full exact term given in the list above ins
 CVE Description: "${description}"
 `;
 
-  try {
-    const response = await axios.post('http://localhost:11434/api/generate', {
-      model: 'mistral',
-      prompt: prompt,
-      stream: false
-    });
-    const parsed = JSON.parse(response.data.response);
-    const validated = validateClassification(parsed);
+  // try {
+  //   const response = await axios.post('http://localhost:11434/api/generate', {
+  //     model: 'mistral',
+  //     prompt: prompt,
+  //     stream: false
+  //   });
+  //   const parsed = JSON.parse(response.data.response);
+  //   const validated = validateClassification(parsed);
 
-    return validated;
+  //   return validated;
+  // } catch (err) {
+  try {
+    const msg = await anthropic.messages.create({
+      model: 'claude-haiku-5-5',  // or 'claude-sonnet-5-5' for better judgement
+      max_tokens: 1024,
+      messages: [
+        { role: 'user', content: prompt },
+        { role: 'assistant', content: '{' }  // forces it to start with JSON
+      ]
+    });
+    const parsed = JSON.parse('{' + msg.content[0].text);
+    return validateClassification(parsed);
   } catch (err) {
     console.error('Classification error:', err?.response?.data || err.message || err);
     return {
       artifact: 'Unknown',
-      phase: 'Unknown',
+      phase: '',
       attributes: [],
       attr_description: 'Unknown',
       effect: 'Unknown',
