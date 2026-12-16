@@ -1,6 +1,6 @@
 import { useState } from "react";
 import axios from "axios";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 
 // react-router-dom components
 import { Link } from "react-router-dom";
@@ -31,6 +31,7 @@ function SignInBasic() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSetRememberMe = () => setRememberMe(!rememberMe);
 
@@ -47,8 +48,9 @@ function SignInBasic() {
       // Save the token (secure handling is advised, e.g. HttpOnly cookie for production)
       localStorage.setItem("jwt", token);
 
-      // Redirect after login
-      navigate("/vulnerability-db/pending");
+      // Redirect after login: back to the protected page that sent the user here, if any
+      const from = location.state?.from?.pathname;
+      navigate(from || "/vulnerability-db/pending", { replace: true });
     } catch (error) {
       console.error("Login failed", error);
       alert("Invalid credentials. Please try again.");
